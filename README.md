@@ -1,10 +1,14 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="Synthetic Humanism: Human-accountable AI, non-harm, shared abundance">
+</p>
+
 <h1 align="center">Synthetic Humanism</h1>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg" alt="License: MIT / Apache-2.0"></a>
   <a href="https://github.com/Dirgha-AI/synthetic-humanism/actions/workflows/ci.yml"><img src="https://github.com/Dirgha-AI/synthetic-humanism/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Dirgha-AI/ahimsa-ai"><img src="https://img.shields.io/badge/stage%201-AIA%20v1.1-teal.svg" alt="Stage 1: AIA v1.1"></a>
-  <a href="https://github.com/Dirgha-AI/lokahi"><img src="https://img.shields.io/badge/stage%202-LOKAHI%20v0.1.3-purple.svg" alt="Stage 2: LOKAHI v0.1.3"></a>
+  <a href="https://github.com/Dirgha-AI/lokahi"><img src="https://img.shields.io/badge/stage%202-LOKAHI-purple.svg" alt="Stage 2: LOKAHI"></a>
 </p>
 
 <p align="center"><strong>"Intelligence, biological or synthetic, shall strive to cause no harm. Synthetic humanism applies intelligence toward the ahimsa of abundance."</strong></p>
@@ -90,6 +94,20 @@ See [`CITATION.cff`](CITATION.cff), or:
 }
 ```
 
+## How it fits the Dirgha suite
+
+Synthetic Humanism is the research and charter layer in the Dirgha spine (Open → Verifiable → Payable → Deployable). Stage 1 runs in [Ahimsa AI](https://github.com/Dirgha-AI/ahimsa-ai); Stage 2 runs in [Lokahi](https://github.com/Dirgha-AI/lokahi). Report vulnerabilities privately per [`SECURITY.md`](SECURITY.md).
+
 ## License
 
 The manifesto, essays and Stage 1 code are licensed under [MIT](LICENSE). The LOKAHI copy is licensed under [Apache-2.0](02_COMPUTATIONAL_ENGINE/lokahi/LICENSE), and its scenario set under [CC BY 4.0](02_COMPUTATIONAL_ENGINE/lokahi/data/LICENSE).
+
+---
+
+<div align=\"center\">
+
+[Website](https://dirgha.ai) · [GitHub](https://github.com/Dirgha-AI) · [X](https://x.com/salik) · [Sponsor](https://github.com/sponsors/Dirgha-AI) · [Contact](mailto:hello@dirgha.ai)
+
+<sub>Dirgha builds open runtime, security, and payment infrastructure for enterprise agents and robots.</sub>
+
+</div>

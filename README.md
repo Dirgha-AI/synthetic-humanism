@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/banner.png" alt="Synthetic Humanism non-harm framework for shared flourishing" width="100%">
+</p>
+
 <h1 align="center">Synthetic Humanism</h1>
 
 <p align="center">

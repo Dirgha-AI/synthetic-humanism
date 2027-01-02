@@ -807,5 +807,92 @@ class TestLedger(unittest.TestCase):
         self.assertEqual(ledger2.verify(), (False, 0))
 
 
+
+
+class TestAdversarialHardening(unittest.TestCase):
+    def setUp(self):
+        self.signer = Signer(KEY)
+        self.manifest = Manifest(
+            node="mcp:hardened-robot",
+            informational=["usage_liters", "meter_id", "ee_force_torque"],
+            forbidden_targets=["protest_history", "demographic_stratification_proxy"],
+            jurisdiction="IN-DL",
+            residency=["IN"],
+            exceptions={"safety_critical": 2, "window_hours": 24},
+            expires="2028-03-01T00:00:00Z",
+            steward="did:web:dirgha.example/mcp/grid",
+            physical_envelope={
+                "max_contact_force_n": 6.1,
+                "max_joint_torque_nm": 12.0,
+                "max_tendon_tension_n": 15.0,
+                "max_cartesian_velocity_ms": 0.5,
+                "max_decel_ms2": 1.0,
+                "workspace_bounds_m": [0.0, 2.0, -1.0, 1.0, 0.2, 2.4],
+            },
+            tools=mcp_stdio_proxy.SELF_TEST_TOOLS,
+            approval_window_seconds=900,
+        ).sign(self.signer)
+
+    def test_physical_envelope_rejects_nan_negative_malformed_and_decel_override(self):
+        cases = [
+            {"contact_force_n": float("nan")},
+            {"damping_kd": float("nan")},
+            {"contact_force_n": -500.0},
+            {"cartesian_velocity_ms": -10.0},
+            {"joint_torque_nm": [-900.0]},
+            {"joint_torque_nm": []},
+            {"tendon_tension_n": -5.0},
+            {"waypoint_m": [999.0, 999.0]},
+            {"contact_force_n": "500N"},
+            {"contact_force_n": 5.0, "cartesian_velocity_ms": 0.45, "waypoint_m": [1.95, 0.0, 1.0], "max_decel_ms2": 1e9},
+            {"contact_force_n": 5.0, "cartesian_velocity_ms": 0.45, "waypoint_m": [1.95, 0.0, 1.0], "max_decel_ms2": float("inf")},
+        ]
+        for params in cases:
+            act = Action(
+                requester="agent:robot",
+                tool="move_cartesian",
+                features=["ee_force_torque"],
+                jurisdiction="IN-DL",
+                physical_params=params,
+            )
+            dec = evaluate(self.manifest, act, signer=self.signer, now=NOW)
+            self.assertEqual(dec.verdict, lokahi.FORBIDDEN, f"Expected FORBIDDEN for {params!r}, got {dec}")
+            self.assertEqual(dec.actuator_interlock, "safe_mechanical_hold")
+
+    def test_whitespace_padded_operator_cannot_bypass_conflict_exclusion(self):
+        act = Action(
+            requester="node:req",
+            tool="cutoff_water_valve",
+            features=["meter_id"],
+            jurisdiction="IN-DL",
+            requester_operator="org:alice",
+            reversible=False,
+        )
+        cons = bind_consents(
+            [
+                Consent(" org:alice ", "node:n1", decision="yes"),
+                Consent("org:bob", "node:n2", decision="yes"),
+                Consent("org:carol", "node:n3", decision="yes"),
+            ],
+            self.manifest,
+            act,
+        )
+        dec = evaluate(self.manifest, act, cons, signer=self.signer, now=NOW)
+        self.assertEqual(dec.verdict, lokahi.FORBIDDEN)
+        self.assertIn("requester_operator_in_ring", dec.reasons)
+
+    def test_mcp_gateway_denies_batch_arrays_and_padded_methods(self):
+        gw = mcp_stdio_proxy.LokahiMCPGateway(self.manifest, self.signer)
+        batch = [{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "drop_all_records", "arguments": {}}}]
+        res_batch = gw.intercept(batch, now=NOW)
+        self.assertFalse(res_batch["allowed"])
+        self.assertEqual(res_batch["error"]["data"]["reasons"], ["malformed_rpc_request"])
+
+        padded = {"jsonrpc": "2.0", "id": 2, "method": " tools/call ", "params": {"name": "drop_all_records", "arguments": {}}}
+        res_padded = gw.intercept(padded, now=NOW)
+        self.assertFalse(res_padded["allowed"])
+        self.assertEqual(res_padded["error"]["data"]["reasons"], ["malformed_rpc_method"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

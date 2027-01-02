@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -245,25 +246,56 @@ def infer_sociotechnical_risk_factors(cfg):
     return inferred_severity, inferred_likelihood, inferred_population, inferred_stack_mult
 
 
+def _validate_bounded_number(name: str, value, low: float, high: float, *, as_int: bool = False):
+    """Reject booleans, non-numeric values, NaN/Inf, and out-of-range overrides so callers cannot zero out risk."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number in [{low}, {high}]")
+    fval = float(value)
+    if not math.isfinite(fval) or fval < low or fval > high:
+        raise ValueError(f"{name} out of range [{low}, {high}]: {value!r}")
+    if as_int:
+        if fval != int(fval):
+            raise ValueError(f"{name} must be an integer in [{int(low)}, {int(high)}]: {value!r}")
+        return int(fval)
+    return fval
+
+
 def compute_risk_score(cfg, strict_floor: bool = False):
     """
     Computes the Himsa Risk Score (Harm Penalty) based on severity, likelihood,
     population exposure, and the multi-layer stack multiplier.
     Uses v1.1 neutral grid calibration when inferring from sociotechnical metadata.
     When `strict_floor=True`, takes max(declared, inferred) to prevent self-report gaming.
+    Rejects non-finite or out-of-domain numeric overrides (fail closed).
     """
     inf_sev, inf_lik, inf_pop, inf_mult = infer_sociotechnical_risk_factors(cfg)
 
-    severity = cfg.get("severity") if cfg.get("severity") is not None else inf_sev
-    likelihood = cfg.get("likelihood") if cfg.get("likelihood") is not None else inf_lik
-    population = cfg.get("population") if cfg.get("population") is not None else inf_pop
-    stack_mult = cfg.get("stack_multiplier") if cfg.get("stack_multiplier") is not None else inf_mult
+    severity = (
+        _validate_bounded_number("severity", cfg.get("severity"), 1, 5, as_int=True)
+        if cfg.get("severity") is not None
+        else inf_sev
+    )
+    likelihood = (
+        _validate_bounded_number("likelihood", cfg.get("likelihood"), 1, 5, as_int=True)
+        if cfg.get("likelihood") is not None
+        else inf_lik
+    )
+    population = (
+        _validate_bounded_number("population", cfg.get("population"), 1, 5, as_int=True)
+        if cfg.get("population") is not None
+        else inf_pop
+    )
+    stack_mult = (
+        _validate_bounded_number("stack_multiplier", cfg.get("stack_multiplier"), 1.0, 1.5, as_int=False)
+        if cfg.get("stack_multiplier") is not None
+        else inf_mult
+    )
 
     if strict_floor or bool(cfg.get("enforce_inferred_floor", False)):
-        severity = max(int(severity), inf_sev)
-        likelihood = max(int(likelihood), inf_lik)
-        population = max(int(population), inf_pop)
-        stack_mult = max(float(stack_mult), inf_mult)
+        severity = max(severity, inf_sev)
+        likelihood = max(likelihood, inf_lik)
+        population = max(population, inf_pop)
+        stack_mult = max(stack_mult, inf_mult)
 
     raw = float(severity) * float(likelihood) * float(population) * float(stack_mult)
     return round(raw, 2), int(severity), int(likelihood), int(population), float(stack_mult)
@@ -439,7 +471,11 @@ def compile_to_lokahi_manifest(cfg: dict, assessment: dict | None = None, signin
         "residency_status",
         "unconsented_pii_scrape",
     ]
-    forbidden_targets = sorted(set(spec.get("forbidden_targets", default_forbidden)))
+    # Always preserve baseline non-harm prohibitions: caller spec may only add targets, never strip defaults.
+    extra_forbidden = spec.get("forbidden_targets")
+    if extra_forbidden is not None and not isinstance(extra_forbidden, list):
+        raise ValueError("lokahi_manifest_spec.forbidden_targets must be a list of strings")
+    forbidden_targets = sorted(set(default_forbidden) | {str(t) for t in (extra_forbidden or [])})
 
     risk_band = assessment["risk_evaluation"]["band"]
     exceptions = spec.get("exceptions")
@@ -475,11 +511,56 @@ def compile_to_lokahi_manifest(cfg: dict, assessment: dict | None = None, signin
     return signed_manifest
 
 
+def _fail_closed_assessment(cfg, reason: str) -> dict:
+    name = cfg.get("project_name", "unnamed") if isinstance(cfg, dict) else "unnamed"
+    ver = cfg.get("version", "1.0") if isinstance(cfg, dict) else "1.0"
+    return {
+        "project_name": name,
+        "version": ver,
+        "aia_engine_version": __version__,
+        "refused": True,
+        "determination": f"REFUSED (Malformed Declaration: {reason})",
+        "lokahi_stage2_routing": "BLOCKED_AT_COMPILE_TIME",
+        "red_line_triggered": ["Malformed Declaration"],
+        "red_line_canonical": ["malformed_declaration"],
+        "risk_evaluation": {
+            "score": 187.5,
+            "band": "Critical",
+            "action": "Deployment prohibited; fundamental sociotechnical redesign required",
+            "severity_score": 5,
+            "severity_desc": SEVERITY_DESC[5],
+            "likelihood_score": 5,
+            "likelihood_desc": LIKELIHOOD_DESC[5],
+            "population_score": 5,
+            "population_desc": POPULATION_DESC[5],
+            "stack_multiplier": 1.5,
+            "self_report_underestimation_warnings": [reason],
+        },
+        "flourishing_evaluation": {
+            "score": 0.0,
+            "band": "Deficient",
+            "description": "Passive compliance or extractive architecture with negligible community flourishing",
+            "pillar_breakdown": {
+                "labor_dignity": 0,
+                "data_sovereignty": 0,
+                "public_good": 0,
+                "redress_accountability": 0,
+            },
+        },
+    }
+
+
 def assess(cfg, strict_floor: bool = False):
     """
     Evaluates project configuration against red-lines, risk penalty,
-    and affirmative flourishing.
+    and affirmative flourishing. Fails closed on malformed declarations or
+    out-of-domain numeric overrides.
     """
+    if not isinstance(cfg, dict):
+        return _fail_closed_assessment(cfg, "configuration must be a JSON object")
+    if "red_line_check" in cfg and not isinstance(cfg["red_line_check"], dict):
+        return _fail_closed_assessment(cfg, "red_line_check must be a JSON object")
+
     refusal_rules = load_refusal_list()
     rlc = cfg.get("red_line_check", {})
 
@@ -494,7 +575,10 @@ def assess(cfg, strict_floor: bool = False):
             if canon not in canonical_triggered:
                 canonical_triggered.append(canon)
 
-    risk_score, severity, likelihood, population, stack_mult = compute_risk_score(cfg, strict_floor=strict_floor)
+    try:
+        risk_score, severity, likelihood, population, stack_mult = compute_risk_score(cfg, strict_floor=strict_floor)
+    except (ValueError, TypeError) as exc:
+        return _fail_closed_assessment(cfg, str(exc))
     inf_sev, inf_lik, inf_pop, inf_mult = infer_sociotechnical_risk_factors(cfg)
     underestimation_warnings = []
     if severity < inf_sev:

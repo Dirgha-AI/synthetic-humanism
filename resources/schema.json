@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic Humanism safety library index row",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "author",
+    "year",
+    "link",
+    "one_line_why",
+    "tier",
+    "category",
+    "tags",
+    "licence_or_paywall",
+    "http_status",
+    "http_checked_date",
+    "in_bluedot",
+    "bluedot_courses",
+    "sources",
+    "awesome_list_licences",
+    "region",
+    "jurisdiction",
+    "tradition",
+    "entry_type"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer"
+    },
+    "title": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "year": {
+      "type": "integer"
+    },
+    "link": {
+      "type": "string",
+      "format": "uri"
+    },
+    "one_line_why": {
+      "type": "string",
+      "description": "original summary; not copied from source"
+    },
+    "tier": {
+      "enum": [
+        "essential",
+        "recommended"
+      ]
+    },
+    "category": {
+      "enum": [
+        "Alignment foundations",
+        "Mechanistic interpretability",
+        "Governance and policy",
+        "Evals and red-teaming",
+        "RLHF and human feedback",
+        "Safety engineering",
+        "Deception and situational awareness",
+        "AI welfare",
+        "Agentic risk"
+      ]
+    },
+    "tags": {
+      "type": "string"
+    },
+    "licence_or_paywall": {
+      "type": "string"
+    },
+    "http_status": {
+      "type": "integer"
+    },
+    "http_checked_date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "in_bluedot": {
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "bluedot_courses": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "string"
+    },
+    "awesome_list_licences": {
+      "type": "string"
+    },
+    "region": {
+      "type": "string"
+    },
+    "jurisdiction": {
+      "type": "string"
+    },
+    "tradition": {
+      "type": "string"
+    },
+    "entry_type": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

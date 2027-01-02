@@ -46,6 +46,15 @@ python 02_COMPUTATIONAL_ENGINE/lokahi/tests/test_core.py
 
 The computational engine is the same argument in runnable form, so a reader can disagree with a number rather than with a tone.
 
+## Papers
+
+Experiment write-ups, figures and archival links live in [`papers/`](papers/README.md):
+
+- **Astra-EXP-1 (v1).** System-state admission control in a stock-flow-consistent agent economy. Preprint v1.0, 2 January 2027. DOI [10.5281/zenodo.25887048](https://doi.org/10.5281/zenodo.25887048), alphaXiv [2701.system-state-admission-control-agent-economy](https://www.alphaxiv.org/abs/2701.system-state-admission-control-agent-economy), code [Dirgha-AI/abundance](https://github.com/Dirgha-AI/abundance/tree/sanc-690/astra-exp-1-g0-g2) at commit `3d3fc5d7`.
+- **Astra v2 Extremes.** Macroprudential circuit breakers against compute capture and credit-financed UBI. Preprint v2.0 (Rev 2), 2 January 2027. DOI [10.5281/zenodo.25887052](https://doi.org/10.5281/zenodo.25887052), alphaXiv [2701.macroprudential-circuit-breakers-compute-credit-ubi](https://www.alphaxiv.org/abs/2701.macroprudential-circuit-breakers-compute-credit-ubi), code [Dirgha-AI/abundance](https://github.com/Dirgha-AI/abundance/tree/astra-v2/extremes) at commits `01010e6`, `10afbae`, `c8db725`.
+
+The code, pre-registrations and frozen receipts stay canonical in the repository that produced them; the papers directory holds the write-ups, figures and links to the exact commits.
+
 ## Status and scope
 
 - **Version 0.1.0.** The code runs and is tested; independent review is planned.
@@ -58,6 +67,7 @@ The computational engine is the same argument in runnable form, so a reader can 
 
 - `01_MANIFESTO/`: the manifesto and the essays
 - `02_COMPUTATIONAL_ENGINE/`: AIA v1.1 scorer, benchmark programs, macro simulator, Stage 2 checks
+- `papers/`: write-ups, figures and archival links for the Astra experiment series
 - `03_PAPERS/`: the monograph series and the book proposal
 - `04_TALKS/`: talks and lecture notes
 

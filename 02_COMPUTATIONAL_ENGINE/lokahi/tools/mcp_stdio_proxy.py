@@ -203,12 +203,32 @@ class LokahiMCPGateway:
 
     # ------------------------------------------------------------------
     def intercept(self, rpc_msg: dict[str, Any], now: float | None = None) -> dict[str, Any]:
-        """Decide one JSON-RPC 2.0 request. Non-`tools/call` methods pass through."""
-        method = rpc_msg.get("method", "") if isinstance(rpc_msg, dict) else ""
-        if method != "tools/call":
-            return {"allowed": True, "passthrough": True, "request": rpc_msg}
-
+        """Decide one JSON-RPC 2.0 request. Non-object/batch payloads fail closed; non-`tools/call` objects pass through."""
         now = now if now is not None else time.time()
+        if not isinstance(rpc_msg, dict):
+            base = Action(
+                requester=self.default_requester,
+                tool="malformed_rpc",
+                features=[],
+                jurisdiction=self.manifest.jurisdiction,
+                requester_operator=self.default_operator,
+                purpose="mcp:malformed_rpc",
+            )
+            return self._deny({}, base, now, ["malformed_rpc_request"])
+
+        raw_method = rpc_msg.get("method", "")
+        if not isinstance(raw_method, str) or raw_method != raw_method.strip():
+            base = Action(
+                requester=self.default_requester,
+                tool="malformed_method",
+                features=[],
+                jurisdiction=self.manifest.jurisdiction,
+                requester_operator=self.default_operator,
+                purpose="mcp:malformed_method",
+            )
+            return self._deny(rpc_msg, base, now, ["malformed_rpc_method"])
+        if raw_method != "tools/call":
+            return {"allowed": True, "passthrough": True, "request": rpc_msg}
         params = rpc_msg.get("params")
         params = params if isinstance(params, dict) else {}
         raw_name = params.get("name")

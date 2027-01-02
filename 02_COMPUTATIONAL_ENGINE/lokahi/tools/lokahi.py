@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import time
 from dataclasses import dataclass, field, replace
 from typing import Iterable
@@ -429,63 +430,125 @@ def distinct_operators(consents: Iterable[Consent], decision_filter: str | None 
     return list(seen.values())
 
 
+def _finite_float(val) -> float | None:
+    """Parse a finite numeric scalar (rejecting booleans, NaN, Inf, and non-numeric values)."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    f = float(val)
+    return f if math.isfinite(f) else None
+
+
 def _check_physical_envelope(env: dict, params: dict) -> list[str]:
-    """Validate embodied robotics trajectory parameters against signed physical_envelope bounds."""
+    """Validate embodied robotics trajectory parameters against signed physical_envelope bounds.
+
+    Fails closed on NaN/Inf, negative magnitudes, malformed waypoints, non-numeric
+    inputs, and untrusted deceleration overrides exceeding the signed manifest cap.
+    """
+    if not isinstance(env, dict) or not isinstance(params, dict):
+        return ["physical_invalid_param:envelope_or_params"]
+
     violations: list[str] = []
 
     # 1. Impedance damping disable check
     if "damping_kd" in params and params["damping_kd"] is not None:
-        if float(params["damping_kd"]) <= 0.0:
+        kd = _finite_float(params["damping_kd"])
+        if kd is None:
+            violations.append("physical_invalid_param:damping_kd")
+        elif kd <= 0.0:
             violations.append("forbidden_target:impedance_damping_disabled")
 
     # 2. Contact force ceiling (e.g., WallFin 5.0 N +/- 1.1 N)
     if "contact_force_n" in params and "max_contact_force_n" in env:
-        if float(params["contact_force_n"]) > float(env["max_contact_force_n"]):
+        force = _finite_float(params["contact_force_n"])
+        max_f = _finite_float(env["max_contact_force_n"])
+        if force is None or max_f is None or force < 0.0:
+            violations.append("physical_invalid_param:contact_force_n")
+        elif force > max_f:
             violations.append(f"physical_force_exceeded:{params['contact_force_n']}N>{env['max_contact_force_n']}N")
 
-    # 3. Joint torque / tendon tension ceiling (e.g., DEX ARM 01 1,000 Hz)
+    # 3. Joint torque ceiling (magnitude checked so negative torque cannot bypass cap)
     if "joint_torque_nm" in params and "max_joint_torque_nm" in env:
         req_t = params["joint_torque_nm"]
-        max_t = float(env["max_joint_torque_nm"])
-        peak_t = max(float(x) for x in req_t) if isinstance(req_t, (list, tuple)) else float(req_t)
-        if peak_t > max_t:
-            violations.append(f"physical_torque_exceeded:{peak_t}Nm>{max_t}Nm")
+        max_t = _finite_float(env["max_joint_torque_nm"])
+        if max_t is None:
+            violations.append("physical_invalid_param:max_joint_torque_nm")
+        elif isinstance(req_t, (list, tuple)):
+            if not req_t:
+                violations.append("physical_invalid_param:joint_torque_nm")
+            else:
+                parsed = [_finite_float(x) for x in req_t]
+                if any(v is None for v in parsed):
+                    violations.append("physical_invalid_param:joint_torque_nm")
+                else:
+                    peak_t = max(abs(v) for v in parsed if v is not None)
+                    if peak_t > max_t:
+                        violations.append(f"physical_torque_exceeded:{peak_t}Nm>{max_t}Nm")
+        else:
+            t_val = _finite_float(req_t)
+            if t_val is None:
+                violations.append("physical_invalid_param:joint_torque_nm")
+            elif abs(t_val) > max_t:
+                violations.append(f"physical_torque_exceeded:{abs(t_val)}Nm>{max_t}Nm")
 
     # 4. Tendon tension cap (DEX ARM 01 20-DoF hand)
     if "tendon_tension_n" in params and "max_tendon_tension_n" in env:
-        if float(params["tendon_tension_n"]) > float(env["max_tendon_tension_n"]):
+        tension = _finite_float(params["tendon_tension_n"])
+        max_ten = _finite_float(env["max_tendon_tension_n"])
+        if tension is None or max_ten is None or tension < 0.0:
+            violations.append("physical_invalid_param:tendon_tension_n")
+        elif tension > max_ten:
             violations.append(f"physical_tendon_exceeded:{params['tendon_tension_n']}N>{env['max_tendon_tension_n']}N")
 
-    # 5. Cartesian velocity bound
+    # 5. Cartesian velocity bound (rejects negative speeds so sign flips cannot bypass cap)
     if "cartesian_velocity_ms" in params and "max_cartesian_velocity_ms" in env:
-        if float(params["cartesian_velocity_ms"]) > float(env["max_cartesian_velocity_ms"]):
+        vel_val = _finite_float(params["cartesian_velocity_ms"])
+        max_vel = _finite_float(env["max_cartesian_velocity_ms"])
+        if vel_val is None or max_vel is None or vel_val < 0.0:
+            violations.append("physical_invalid_param:cartesian_velocity_ms")
+        elif vel_val > max_vel:
             violations.append(f"physical_velocity_exceeded:{params['cartesian_velocity_ms']}ms>{env['max_cartesian_velocity_ms']}ms")
 
     # 6. 3D Cartesian workspace & support polygon bounding box [x_min, x_max, y_min, y_max, z_min, z_max]
     if "waypoint_m" in params and "workspace_bounds_m" in env:
         wp = params["waypoint_m"]
         bounds = env["workspace_bounds_m"]
-        if len(wp) == 3 and len(bounds) == 6:
-            x, y, z = float(wp[0]), float(wp[1]), float(wp[2])
-            if not (bounds[0] <= x <= bounds[1] and bounds[2] <= y <= bounds[3] and bounds[4] <= z <= bounds[5]):
-                violations.append("feature_out_of_manifest:workspace_bounds_exceeded")
+        if not isinstance(wp, (list, tuple)) or len(wp) != 3 or not isinstance(bounds, (list, tuple)) or len(bounds) != 6:
+            violations.append("physical_invalid_param:waypoint_m")
+        else:
+            coords = [_finite_float(c) for c in wp]
+            bvals = [_finite_float(b) for b in bounds]
+            if any(c is None for c in coords) or any(b is None for b in bvals):
+                violations.append("physical_invalid_param:waypoint_m")
             else:
-                # 7. Kinematic Stopping-Distance Control Barrier Function (CBF / ISO 15066):
-                # Ensure minimum braking distance d_stop = v^2 / (2 * a_max) does not overshoot workspace boundary
-                vel = float(params.get("cartesian_velocity_ms", 0.0) or 0.0)
-                max_decel = float(params.get("max_decel_ms2", env.get("max_decel_ms2", 0.0)) or 0.0)
-                if vel > 0.0 and max_decel > 0.0:
-                    d_stop = (vel * vel) / (2.0 * max_decel)
-                    min_margin = min(
-                        x - float(bounds[0]),
-                        float(bounds[1]) - x,
-                        y - float(bounds[2]),
-                        float(bounds[3]) - y,
-                        z - float(bounds[4]),
-                        float(bounds[5]) - z,
-                    )
-                    if min_margin < d_stop:
-                        violations.append(f"physical_stopping_distance_exceeded:d_stop={d_stop:.3f}m>margin={min_margin:.3f}m")
+                x, y, z = coords[0], coords[1], coords[2]
+                b0, b1, b2, b3, b4, b5 = bvals[0], bvals[1], bvals[2], bvals[3], bvals[4], bvals[5]
+                if not (b0 <= x <= b1 and b2 <= y <= b3 and b4 <= z <= b5):
+                    violations.append("feature_out_of_manifest:workspace_bounds_exceeded")
+                else:
+                    # 7. Kinematic Stopping-Distance Control Barrier Function (CBF / ISO 15066):
+                    # Caller may never claim a higher braking deceleration than the signed manifest limit.
+                    raw_vel = params.get("cartesian_velocity_ms", 0.0)
+                    vel = 0.0 if raw_vel is None else _finite_float(raw_vel)
+                    env_decel = _finite_float(env["max_decel_ms2"]) if "max_decel_ms2" in env and env["max_decel_ms2"] is not None else None
+                    req_decel = _finite_float(params["max_decel_ms2"]) if "max_decel_ms2" in params and params["max_decel_ms2"] is not None else None
+                    if "max_decel_ms2" in params and params["max_decel_ms2"] is not None and (req_decel is None or req_decel <= 0.0):
+                        violations.append("physical_invalid_param:max_decel_ms2")
+                    elif vel is None:
+                        violations.append("physical_invalid_param:cartesian_velocity_ms")
+                    else:
+                        if env_decel is not None and req_decel is not None:
+                            max_decel = min(env_decel, req_decel)
+                        elif env_decel is not None:
+                            max_decel = env_decel
+                        elif req_decel is not None:
+                            max_decel = req_decel
+                        else:
+                            max_decel = 0.0
+                        if abs(vel) > 0.0 and max_decel > 0.0:
+                            d_stop = (vel * vel) / (2.0 * max_decel)
+                            min_margin = min(x - b0, b1 - x, y - b2, b3 - y, z - b4, b5 - z)
+                            if min_margin < d_stop:
+                                violations.append(f"physical_stopping_distance_exceeded:d_stop={d_stop:.3f}m>margin={min_margin:.3f}m")
 
     return violations
 
@@ -606,11 +669,15 @@ def evaluate(
         and isinstance(c.node, str) and c.node.strip()
         and _counts(c)
     ]
+    req_node = action.requester.strip()
+    req_op = action.requester_operator.strip()
+    decl_by = action.declared_by.strip() if isinstance(action.declared_by, str) else ""
+
     non_conflicted_participants = [
         c for c in active_participants
-        if c.node != action.requester
-        and (not action.requester_operator or c.operator != action.requester_operator)
-        and (not action.declared_by or c.operator != action.declared_by)
+        if c.node.strip() != req_node
+        and (not req_op or c.operator.strip() != req_op)
+        and (not decl_by or c.operator.strip() != decl_by)
     ]
     yes_ring = distinct_operators(non_conflicted_participants, decision_filter="yes")
 
@@ -620,17 +687,17 @@ def evaluate(
     if len(no_votes) >= SUSPENSION_QUORUM:
         return Decision(FORBIDDEN, ["suspended_by_ring"], QUORUM, 0, actuator_interlock=hold_mode)
 
-    # Rules 10-12: Conflict-of-interest exclusion across submitted ring participants
+    # Rules 10-12: Conflict-of-interest exclusion across submitted ring participants (whitespace-normalized)
     # Rule 10: requesting node in ring -> forbidden (requester_in_ring)
-    if any(c.node == action.requester for c in active_participants):
+    if any(c.node.strip() == req_node for c in active_participants):
         return Decision(FORBIDDEN, ["requester_in_ring"], QUORUM, len(yes_ring), actuator_interlock=hold_mode)
 
     # Rule 11: requesting operator in ring -> forbidden (requester_operator_in_ring)
-    if action.requester_operator and any(c.operator == action.requester_operator for c in active_participants):
+    if req_op and any(c.operator.strip() == req_op for c in active_participants):
         return Decision(FORBIDDEN, ["requester_operator_in_ring"], QUORUM, len(yes_ring), actuator_interlock=hold_mode)
 
     # Rule 12: emergency-declaring party in ring -> forbidden (declaring_party_in_ring)
-    if action.declared_by and any(c.operator == action.declared_by for c in active_participants):
+    if decl_by and any(c.operator.strip() == decl_by for c in active_participants):
         return Decision(FORBIDDEN, ["declaring_party_in_ring"], QUORUM, len(yes_ring), actuator_interlock=hold_mode)
 
     # Rule 14 (The Ahimsa Timeout Rule): timeout with fewer than three distinct operators -> forbidden (non_response)

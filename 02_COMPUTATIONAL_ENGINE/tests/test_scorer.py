@@ -231,5 +231,44 @@ class TestAIAEngine(unittest.TestCase):
         self.assertGreaterEqual(res_strict["risk_evaluation"]["score"], 60.0)
 
 
+
+    def test_compile_manifest_cannot_strip_default_forbidden_targets(self):
+        cfg = {
+            "project_name": "Manifest Strip Attempt",
+            "deployment_context": {"sector": "agriculture", "geography": ["India", "Maharashtra"]},
+            "data_sources": [{"source": "soil_telemetry", "provenance": "Co-op", "consent_type": "community"}],
+            "red_line_check": {"autonomous_weapons": False},
+            "lokahi_manifest_spec": {"forbidden_targets": []},
+            "severity": 1,
+            "likelihood": 1,
+            "population": 1,
+            "stack_multiplier": 1.0,
+        }
+        manifest = compile_to_lokahi_manifest(cfg)
+        for baseline in (
+            "hereditary_caste_proxy",
+            "demographic_stratification_proxy",
+            "biometric_mass_track",
+            "protest_history",
+            "residency_status",
+            "unconsented_pii_scrape",
+        ):
+            self.assertIn(baseline, manifest["forbidden_targets"])
+
+    def test_adversarial_malformed_and_out_of_domain_inputs_fail_closed(self):
+        for bad_cfg in (
+            None,
+            ["not", "a", "dict"],
+            {"project_name": "NullRedLine", "red_line_check": None},
+            {"project_name": "ZeroSeverity", "severity": 0, "likelihood": 5, "population": 5},
+            {"project_name": "NanSeverity", "severity": float("nan")},
+            {"project_name": "ZeroMult", "stack_multiplier": 0.0},
+            {"project_name": "BoolSeverity", "severity": True},
+        ):
+            res = assess(bad_cfg)
+            self.assertTrue(res["refused"], f"Expected fail-closed refusal for {bad_cfg!r}")
+            self.assertEqual(res["lokahi_stage2_routing"], "BLOCKED_AT_COMPILE_TIME")
+
+
 if __name__ == "__main__":
     unittest.main()

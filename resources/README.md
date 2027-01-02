@@ -18,6 +18,9 @@ one-line characterisation plus a link to the original work — no source text is
 | `bluedot-curriculum-audit.csv` | The BlueDot Impact curriculum audit rows from v1 |
 | `schema.json` | JSON Schema for the index and the addendum |
 | `safety-reading-companion-public.epub` | Public-safe companion EPUB (own summaries + links only) |
+| `redirect-host-audit.md` | The 46 off-domain redirect host pairs from the link pass, all benign |
+| `quarantine-list.txt` | Hosts that failed / needed replacement during the pass |
+| `tools/linkcheck_safe.py` | Safe re-checker: resolves hosts, refuses private ranges, never follows a cross-host redirect, caps concurrency |
 
 The internal BlueDot full-text EPUB (`bluedot-complete-internal.epub`) is **not** in this repository
 and must never be committed: the repo is public and the BlueDot text is © BlueDot Impact.

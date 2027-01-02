@@ -21,6 +21,7 @@ one-line characterisation plus a link to the original work — no source text is
 | `redirect-host-audit.md` | The 46 off-domain redirect host pairs from the link pass, all benign |
 | `quarantine-list.txt` | Hosts that failed / needed replacement during the pass |
 | `tools/linkcheck_safe.py` | Safe re-checker: resolves hosts, refuses private ranges, never follows a cross-host redirect, caps concurrency |
+| `host-sweep-2027-01.md` / `host-sweep-log.csv` | Per-hop host sweep of all 1,184 links (0 flagged hosts, 0 drops) |
 
 The internal BlueDot full-text EPUB (`bluedot-complete-internal.epub`) is **not** in this repository
 and must never be committed: the repo is public and the BlueDot text is © BlueDot Impact.

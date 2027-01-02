@@ -13,7 +13,7 @@
 
 ## Result
 
-- **Hosts checked:** 1,184 URLs resolving to 129 unique hosts (plus redirect destinations).
+- **Hosts checked:** 1,184 URLs resolving to 222 unique hosts (including redirect targets) (plus redirect destinations).
 - **Flagged hosts:** 0. **Quarantined / dropped:** 0.
 - **Off-domain hops:** 160 across 49 unique host pairs; every one is a same-site `www`/path canonical move, institutional migration (Open Philanthropy → Coefficient Giving, ITU AI programme, AI Frontiers newsletter, OSF → PsyArXiv), asset CDN (`assets.claude.com`), arXiv mirror, or DOI resolver. Full table in `redirect-host-audit.md`.
 - **Transients:** 2 × HTTP 429 (web.archive.org), 1 × timeout (elaw.klri.re.kr), 1 × connection reset (www.unesco.org) — all rechecked sequentially and returned HTTP 200.

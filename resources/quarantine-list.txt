@@ -1,0 +1,27 @@
+# Quarantine list — W1 v2 link verification (2027-01-02)
+
+Hosts that failed or were treated as unstable during the link check and were retired from the library or
+replaced by an equivalent official source (rather than retried).
+
+| host / URL | symptom | resolution |
+|---|---|---|
+| https://eur-lex.europa.eu/eli/reg/2024/1689/oj | HTTP 202 (rate-limit), repeated | switched to `/eli/reg/2024/1689/oj/eng` → 200 |
+| https://eur-lex.europa.eu/eli/reg/2016/679/oj | HTTP 202 | switched to `/eli/reg/2016/679/oj/eng` → 200 |
+| https://eur-lex.europa.eu/eli/reg/2022/2065/oj | HTTP 202 | switched to `/eli/reg/2022/2065/oj/eng` → 200 |
+| https://eur-lex.europa.eu/eli/dir/2024/2853/oj | HTTP 202 | switched to `/eli/dir/2024/2853/oj/eng` → 200 |
+| https://www.meti.go.jp/press/2024/04/20240419004/20240419004.html | HTTP 202 bot challenge | switched to Internet Archive snapshot → 200 |
+| https://www.meti.go.jp/english/press/2024/0419_001.html | HTTP 202 bot challenge | switched to Internet Archive snapshot → 200 |
+| https://books.google.com/books?vid=ISBN9780199602919 | HTTP 404 | switched to WorldCat `/isbn/9780199602919` → 200 |
+| https://books.google.com/books?vid=ISBN9780262038003 | HTTP 404 | switched to WorldCat `/isbn/9780262038003` → 200 |
+
+No host remained unreachable in the final pass: 1,184/1,184 returned HTTP 200.
+
+
+## Host sweep — 2027-01-02 (after the InstaBox abuse-host flag)
+
+Swept all 1,184 links hop by hop (resolve every hop; private-range refusal; suspicious hostname/body-term checks).
+Result: 0 flagged hosts, 0 drops, 0 quarantine removals. Four transient non-OK states were rechecked sequentially and returned 200:
+- web.archive.org (2 links) — HTTP 429, rechecked 200
+- elaw.klri.re.kr — timeout, rechecked 200
+- www.unesco.org — connection reset, rechecked 200
+Off-domain hops: 160 across 49 host pairs, all benign (see redirect-host-audit.md).
